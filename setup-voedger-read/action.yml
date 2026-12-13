@@ -1,0 +1,8 @@
+name: Configure Voedger reads
+description: Configure Git and Go for private Voedger modules without storing a token
+runs:
+  using: composite
+  steps:
+    - name: Configure Git and Go
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/setup-voedger-read.sh"

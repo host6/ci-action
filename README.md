@@ -92,6 +92,61 @@ Create issues programmatically.
 
 ## Composite Actions
 
+### Private Voedger dependency
+
+Consumer workflows use an organization-owned GitHub App installed only on `voedger/voedger`, with **Contents: Read-only** permission. Configure the following settings in each consumer repository:
+
+- Variable `VOEDGER_APP_CLIENT_ID`: the app's Client ID
+- Secret `VOEDGER_APP_PRIVATE_KEY`: the full PEM private key
+- Secret `REPOREADING_TOKEN`: the existing credential for other private dependencies
+
+```yaml
+jobs:
+  test:
+    uses: untillpro/ci-action/.github/workflows/ci.yml@main
+    with:
+      needs_voedger: true
+      voedger_app_client_id: ${{ vars.VOEDGER_APP_CLIENT_ID }}
+      short_test: "true"
+    secrets:
+      voedger_app_private_key: ${{ secrets.VOEDGER_APP_PRIVATE_KEY }}
+      reporeading_token: ${{ secrets.REPOREADING_TOKEN }}
+```
+
+The PR workflow accepts and forwards the same inputs and secret. Each test job requests its own installation token. It requests a fresh token before linters and vulnerability checks. Token generation uses `owner: voedger`, `repositories: voedger`, and `permission-contents: read`. The token action revokes its tokens during job cleanup. A token expires after one hour, so a phase that needs further downloads after that interval must request another token.
+
+The shared workflow detects `github.repository == 'voedger/voedger'` and uses the caller's `github.token` for Voedger's own tests. That caller leaves `needs_voedger` false and does not supply app credentials. Callers that do not use Voedger leave the new optional inputs unset.
+
+Use the app only in trusted jobs. Fork PRs do not receive the private key and cannot run consumer tests that require it. App-enabled calls from `pull_request_target` fail before running tests.
+
+Publish the shared workflow, action, and script changes together before enabling the consumer workflows. References to `@main` and raw scripts from `main` use the published code, not local changes or a PR's code. For a candidate CI run, point these references at the candidate revision first.
+
+### setup-voedger-read
+
+Configure Go's private-module patterns and a Git credential helper for the exact Voedger repository URLs. Existing `GOPRIVATE`, `GONOPROXY`, and `GONOSUMDB` settings are preserved. The helper reads `VOEDGER_GIT_TOKEN` from the current step and does not store its value.
+
+```yaml
+- uses: untillpro/ci-action/checkout-and-setup-go@main
+  with:
+    persist-credentials: false
+- uses: untillpro/ci-action/setup-voedger-read@main
+- uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+  id: voedger-token
+  with:
+    client-id: ${{ vars.VOEDGER_APP_CLIENT_ID }}
+    private-key: ${{ secrets.VOEDGER_APP_PRIVATE_KEY }}
+    owner: voedger
+    repositories: voedger
+    permission-contents: read
+- run: go build ./...
+  env:
+    VOEDGER_GIT_TOKEN: ${{ steps.voedger-token.outputs.token }}
+```
+
+Use an isolated runner for each job. Avoid host-wide Git URL rewrites or authorization headers that override the Voedger credential helper. Keep credentials for other dependencies restricted to their organizations. The setup action requires Go to be installed first.
+
+Run the local authentication regression checks with `python -m unittest discover -s tests -v`. They use real Git and Go commands with temporary configuration and dummy tokens; no GitHub credentials are required.
+
 ### checkout-and-setup-go
 
 Checkout repository and setup Go with auto-detected version:
@@ -108,6 +163,7 @@ Checkout repository and setup Go with auto-detected version:
 - `fetch_depth` - Fetch depth for checkout (default: 1)
 - `ref` - Git ref to checkout
 - `token` - Token for checkout
+- `persist-credentials` - Keep the checkout credential for subsequent Git commands (default: "true")
 - `submodules` - Submodules option
 - `path` - Path to checkout into (default: ".")
 - `go-version` - Go version (auto-detected from go.work/go.mod if not specified)

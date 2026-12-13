@@ -17,8 +17,8 @@ build_test_cmd() {
 
 echo "::group::Build & test"
 
-export GOPRIVATE="github.com/untillpro/*"
-if [ -n "$TOKEN" ]; then
+export GOPRIVATE="${GOPRIVATE:-github.com/untillpro/*}"
+if [ -n "${TOKEN:-}" ]; then
     git config --global url."https://${TOKEN}:x-oauth-basic@github.com/untillpro".insteadOf "https://github.com/untillpro"
 fi
 
