@@ -24,7 +24,13 @@ on:
       issue-body:
         required: true
         type: string
+      needs_voedger:
+        description: Use a PAT to read Voedger as a dependency
+        type: boolean
+        default: false
     secrets:
+      voedger_reporeading_token:
+        required: false
       git_token:
         required: true
 
@@ -38,6 +44,7 @@ jobs:
         with:
           ref: main  # Checkout the main branch
           fetch-depth: 0  # Fetch all history for cherry-picking
+          persist-credentials: false
 
       - name: Add comment to issue
         env:
@@ -97,7 +104,7 @@ jobs:
             echo "Unknown issue title. Aborting."
             exit 1
           fi
-          echo "::set-output name=branch::${branch}"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
         shell: bash
 
       - name: Verify if '$branch' branch exists
@@ -132,11 +139,29 @@ jobs:
           done <<< "$body"
 
           commit_list=$(echo "$commit_list" | sed 's/[[:space:]]*$//')
-          echo "::set-output name=commits::${commit_list}"
+          echo "commits=${commit_list}" >> "$GITHUB_OUTPUT"
         shell: bash
+
+      - name: Setup Go for Voedger dependency updates
+        if: inputs.needs_voedger
+        uses: untillpro/ci-action/checkout-and-setup-go@main
+        with:
+          persist-credentials: false
+
+      - name: Configure Voedger reads
+        if: inputs.needs_voedger
+        uses: untillpro/ci-action/setup-voedger-read@main
+
+      - name: Validate Voedger PAT
+        if: inputs.needs_voedger
+        env:
+          VOEDGER_GIT_TOKEN: ${{ secrets.voedger_reporeading_token }}
+        run: |
+          : "${VOEDGER_GIT_TOKEN:?VOEDGER_REPO_READING_TOKEN is missing}"
 
       - name: Cherry pick commits to branch
         env:
+          VOEDGER_GIT_TOKEN: ${{ secrets.voedger_reporeading_token }}
           github_token: ${{ secrets.git_token }}
           commit_list: ${{ steps.parse_commits.outputs.commits }}
           branch: ${{ steps.set_branch.outputs.branch }}
@@ -145,7 +170,7 @@ jobs:
         run: |
           git config --local user.email "v.istratenko@dev.untill.com"
           git config --local user.name "upload-robot"
-          git config --global url.https://${{ secrets.git_token }}@github.com/.insteadOf https://github.com/
+          git config --global url."https://${github_token}@github.com/${org}/".insteadOf "https://github.com/${org}/"
           curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/cp.sh | bash
 
       - name: Close issue

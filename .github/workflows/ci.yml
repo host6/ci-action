@@ -17,7 +17,13 @@ on:
       install_tinygo:
         required: false
         type: string
+      needs_voedger:
+        description: Use a PAT to read Voedger as a dependency
+        type: boolean
+        default: false
     secrets:
+      voedger_reporeading_token:
+        required: false
       reporeading_token:
         required: true
 
@@ -25,6 +31,8 @@ jobs:
   validate-code:
     name: Validate code
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
     outputs:
       language: ${{ steps.detect-language.outputs.language }}
     steps:
@@ -32,10 +40,10 @@ jobs:
         uses: actions/checkout@v5
         if: ${{ hashFiles('.git/HEAD') == '' }} # checkout only if not checked out yet
         with:
-          token: ${{ secrets.reporeading_token }}
-          ref: ${{ inputs.ref || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.sha || github.sha) }}
+          token: ${{ (inputs.needs_voedger || github.repository == 'voedger/voedger') && github.token || secrets.reporeading_token }}
+          persist-credentials: false
+          ref: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.sha || github.sha }}
           submodules: true
-          path: ${{ inputs.path }}
           fetch-depth: 0 # note: 0 need to make check_copyright.sh work properly (getting diff between PR and main)
 
       - name: Detect language
@@ -66,12 +74,22 @@ jobs:
   run-tests-go:
     name: Run tests (Go)
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
     needs: validate-code
     if: ${{ needs.validate-code.outputs.language == 'go' }}
     steps:
+      - name: Reject PAT credentials for pull_request_target
+        if: inputs.needs_voedger && github.event_name == 'pull_request_target'
+        run: |
+          echo "::error::Voedger PAT credentials must not be used with pull_request_target"
+          exit 1
+
       - name: Checkout (if not yet) and Set Up Go
         id: go-setup
         uses: untillpro/ci-action/checkout-and-setup-go@main
+        with:
+          persist-credentials: ${{ !inputs.needs_voedger && github.repository != 'voedger/voedger' }}
 
       - name: Install TinyGo
         if: inputs.install_tinygo == 'true'
@@ -109,9 +127,22 @@ jobs:
         shell: bash
         run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/check_gomod.sh | bash -s
 
+      - name: Configure Voedger reads
+        if: inputs.needs_voedger || github.repository == 'voedger/voedger'
+        uses: untillpro/ci-action/setup-voedger-read@main
+
+      - name: Validate Voedger PAT configuration
+        if: inputs.needs_voedger && github.repository != 'voedger/voedger'
+        env:
+          VOEDGER_GIT_TOKEN: ${{ secrets.voedger_reporeading_token }}
+        run: |
+          set -Eeuo pipefail
+          : "${VOEDGER_GIT_TOKEN:?VOEDGER_REPO_READING_TOKEN is missing}"
+
       - name: Run tests
         shell: bash
         env:
+          VOEDGER_GIT_TOKEN: ${{ github.repository == 'voedger/voedger' && github.token || secrets.voedger_reporeading_token }}
           TOKEN: ${{ secrets.reporeading_token }}
           CODECOV_GO_RACE: ${{ inputs.go_race }}
           REPOSITORY: ${{ github.repository }}
@@ -120,11 +151,15 @@ jobs:
 
       - name: Linters
         shell: bash
+        env:
+          VOEDGER_GIT_TOKEN: ${{ github.repository == 'voedger/voedger' && github.token || secrets.voedger_reporeading_token }}
         run: curl -s https://raw.githubusercontent.com/untillpro/ci-action/main/scripts/run-linters.sh | bash -s
 
       - name: Vulnerability check
         shell: bash
         if: inputs.short_test != 'true'
+        env:
+          VOEDGER_GIT_TOKEN: ${{ github.repository == 'voedger/voedger' && github.token || secrets.voedger_reporeading_token }}
         run: |
           set -Eeuo pipefail
           go install golang.org/x/vuln/cmd/govulncheck@latest

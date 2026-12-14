@@ -12,6 +12,10 @@ inputs:
   token:
     description: "Token for checkout; defaults to GITHUB_TOKEN when not set"
     required: false
+  persist-credentials:
+    description: "Keep the checkout credential for subsequent Git commands"
+    required: false
+    default: "true"
   submodules:
     description: "Submodules option for actions/checkout@v4 (for example: recursive)"
     required: false
@@ -37,10 +41,12 @@ runs:
       if: ${{ hashFiles('.git/HEAD') == '' }} # checkout only if not checked out yet
       with:
         token: ${{ inputs.token || github.token }}
+        persist-credentials: ${{ inputs.persist-credentials }}
         # note: both pull_request_target and pull_request events are needed to make check_copyright.sh work properly
         ref: ${{ inputs.ref || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.sha || github.sha) }}
         submodules: ${{ inputs.submodules }}
         path: ${{ inputs.path }}
+        fetch-depth: ${{ inputs.fetch_depth }}
 
     - name: Detect Go version
       id: detect-go

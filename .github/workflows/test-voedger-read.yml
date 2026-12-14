@@ -1,0 +1,33 @@
+name: Test Voedger authentication setup
+on:
+  pull_request:
+    paths:
+      - setup-voedger-read/**
+      - scripts/setup-voedger-read.sh
+      - scripts/ci_go.sh
+      - scripts/cp.sh
+      - tests/test_voedger_read.py
+      - .github/workflows/test-voedger-read.yml
+  push:
+    branches: [main]
+    paths:
+      - setup-voedger-read/**
+      - scripts/setup-voedger-read.sh
+      - scripts/ci_go.sh
+      - scripts/cp.sh
+      - tests/test_voedger_read.py
+      - .github/workflows/test-voedger-read.yml
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache: false
+      - run: python3 -m unittest discover -s tests -v

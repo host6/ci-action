@@ -17,7 +17,12 @@ on:
       install_tinygo:
         required: false
         type: string
+      needs_voedger:
+        type: boolean
+        default: false
     secrets:
+      voedger_reporeading_token:
+        required: false
       reporeading_token:
         required: true
 
@@ -47,5 +52,7 @@ jobs:
       go_race: ${{ inputs.go_race }}
       extra_env: ${{ inputs.extra_env }}
       install_tinygo: ${{ inputs.install_tinygo }}
+      needs_voedger: ${{ inputs.needs_voedger }}
     secrets:
+      voedger_reporeading_token: ${{ secrets.voedger_reporeading_token }}
       reporeading_token: ${{ secrets.reporeading_token }}

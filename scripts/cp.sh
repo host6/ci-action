@@ -69,7 +69,7 @@ echo "Current branch: $rc"
 if [ $lengthsha -eq 0 ]; then # Means pb3 wans to update voedger version
   git config --local user.email "v.istratenko@dev.untill.com"
   git config --local user.name "upload-robot"
-  git config --global url.https://$github_token@github.com/.insteadOf https://github.com/
+  git config --global url."https://${github_token}@github.com/${org}/".insteadOf "https://github.com/${org}/"
 
 #  if [[ "$branch" == "rc" ]]; then
 #    go get github.com/voedger/voedger@rc
@@ -108,7 +108,7 @@ for commit_hash in $sorted_commits; do
         exit 1
     }
 done
-git config --global url.https://$github_token@github.com/.insteadOf https://github.com/
+git config --global url."https://${github_token}@github.com/${org}/".insteadOf "https://github.com/${org}/"
 
 # Detect project language using detect_language.sh
 LANGUAGE="unknown"
